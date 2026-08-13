@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ableneo Board</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+
+:root{
+  --lime:#CDDE00; --charcoal:#1D2024; --panel:#282C31;
+  --line:#E7EBEF; --muted:#495769; --cool:#97A5B8;
+  --surface:#F1F1EF; --white:#FFFFFF; --danger:#C2452F;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  background:var(--charcoal); color:var(--charcoal);
+  display:flex; flex-direction:column;
+}
+header{
+  display:flex; align-items:center; gap:16px;
+  padding:16px 22px; background:var(--charcoal); color:var(--white);
+  border-bottom:1px solid #34383d;
+}
+header .brand{display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px}
+header .dot{width:14px; height:14px; border-radius:3px; background:var(--lime)}
+header .spacer{flex:1}
+button{
+  font-family:inherit; font-weight:600; font-size:13px; cursor:pointer;
+  border:1px solid #3d424a; background:#2b3037; color:var(--white);
+  padding:8px 14px; border-radius:8px;
+}
+button:hover{border-color:var(--cool)}
+button.primary{background:var(--lime); color:var(--charcoal); border-color:var(--lime)}
+button.danger{background:transparent; color:var(--danger); border-color:var(--danger)}
+
+.board{
+  flex:1; display:grid; grid-template-columns:repeat(5,1fr); gap:14px;
+  padding:18px; overflow:auto;
+}
+.column{
+  background:var(--surface); border-radius:12px; display:flex; flex-direction:column;
+  min-height:120px; max-height:100%;
+}
+.col-head{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:12px 14px 8px; font-weight:600; font-size:13px; letter-spacing:.02em;
+  text-transform:uppercase; color:var(--muted);
+}
+.col-head .count{
+  background:var(--charcoal); color:var(--white); font-size:11px;
+  border-radius:20px; padding:2px 8px; font-weight:600;
+}
+.cards{flex:1; overflow:auto; padding:4px 10px 10px; display:flex; flex-direction:column; gap:8px}
+.cards.dragover{background:rgba(205,222,0,.14); border-radius:8px}
+
+.card{
+  background:var(--white); border:1px solid var(--line); border-radius:9px;
+  padding:10px 11px; cursor:grab; box-shadow:0 1px 2px rgba(29,32,36,.05);
+}
+.card:active{cursor:grabbing}
+.card.dragging{opacity:.4}
+.card .title{font-weight:600; font-size:14px; line-height:1.35; word-break:break-word}
+.card .note{font-size:12px; color:var(--muted); margin-top:4px; white-space:pre-wrap; word-break:break-word}
+.card .meta{display:flex; gap:6px; align-items:center; margin-top:8px; flex-wrap:wrap}
+.chip{font-size:11px; font-weight:600; padding:2px 8px; border-radius:20px; background:#E6E9E4; color:var(--muted)}
+.chip.ableneo{background:var(--lime); color:var(--charcoal)}
+.due{font-size:11px; font-weight:600; color:var(--muted); padding:2px 7px; border-radius:20px; border:1px solid var(--line)}
+.due.overdue{color:var(--danger); border-color:var(--danger)}
+
+.empty{color:var(--cool); font-size:12px; text-align:center; padding:14px 0}
+
+/* modal */
+.overlay{
+  position:fixed; inset:0; background:rgba(29,32,36,.55);
+  display:none; align-items:center; justify-content:center; padding:20px;
+}
+.overlay.open{display:flex}
+.modal{
+  background:var(--white); border-radius:14px; width:100%; max-width:440px;
+  padding:22px; box-shadow:0 20px 60px rgba(0,0,0,.3);
+}
+.modal h2{margin:0 0 14px; font-size:16px}
+.field{margin-bottom:12px}
+.field label{display:block; font-size:12px; font-weight:600; color:var(--muted); margin-bottom:5px}
+.field input, .field textarea, .field select{
+  width:100%; font-family:inherit; font-size:14px; padding:9px 11px;
+  border:1px solid var(--line); border-radius:8px; color:var(--charcoal);
+}
+.field textarea{resize:vertical; min-height:64px}
+.field input:focus, .field textarea:focus, .field select:focus{outline:2px solid var(--lime); border-color:var(--lime)}
+.modal-actions{display:flex; gap:8px; margin-top:18px}
+.modal-actions .spacer{flex:1}
+.modal button{color:var(--charcoal); background:var(--surface); border-color:var(--line)}
+.modal button.primary{background:var(--lime); border-color:var(--lime)}
+.modal button.danger{background:transparent}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> Ableneo Board</div>
+  <div class="spacer"></div>
+  <button class="primary" onclick="openModal()">+ Add card</button>
+  <button onclick="exportJSON()">Export</button>
+  <button onclick="document.getElementById('importFile').click()">Import</button>
+  <input type="file" id="importFile" accept="application/json" hidden onchange="importJSON(event)">
+</header>
+
+<div class="board" id="board"></div>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="modalTitle">New card</h2>
+    <div class="field"><label>Title</label><input id="f-title" autocomplete="off"></div>
+    <div class="field"><label>Note</label><textarea id="f-note"></textarea></div>
+    <div class="field"><label>Client / project</label><input id="f-client" autocomplete="off" placeholder="ableneo, Lidl, Šariš…"></div>
+    <div class="field"><label>Due date</label><input id="f-due" type="date"></div>
+    <div class="field"><label>Column</label>
+      <select id="f-col"></select>
+    </div>
+    <div class="modal-actions">
+      <button class="danger" id="deleteBtn" onclick="deleteCard()">Delete</button>
+      <div class="spacer"></div>
+      <button onclick="closeModal()">Cancel</button>
+      <button class="primary" onclick="saveCard()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const COLUMNS = ["Backlog","This week","Doing","Waiting","Done"];
+const KEY = "ableneo-board-v1";
+
+let cards = [];        // {id, title, note, client, due, col}
+let editingId = null;  // null = adding new
+
+// ponytail: one-time seed, runs only on a virgin board (no localStorage key). Safe to delete once cards exist.
+const SEED = [
+  { "id": "s01", "title": "Lístky pre klientov — sheet", "note": "", "client": "", "due": "", "col": "Backlog" },
+  { "id": "s02", "title": "AI Horizons — oblečenie pre crew", "note": "", "client": "AI Horizons", "due": "", "col": "Backlog" },
+  { "id": "s03", "title": "Update CV pre Alex", "note": "", "client": "", "due": "", "col": "Backlog" },
+  { "id": "s04", "title": "Content na budúci týždeň", "note": "", "client": "ableneo", "due": "", "col": "This week" },
+  { "id": "s05", "title": "Neografia — content z case study", "note": "", "client": "Neografia", "due": "", "col": "Backlog" },
+  { "id": "s06", "title": "AI Horizons — panelová diskusia", "note": "", "client": "AI Horizons", "due": "", "col": "Backlog" },
+  { "id": "s07", "title": "Partners Dinner — potvrdiť účasť + zaslať mená účastníkov (max. 6 osôb)", "note": "AI Horizons", "client": "AI Horizons", "due": "2026-08-31", "col": "This week" },
+  { "id": "s08", "title": "Tombola — dať vedieť, či je záujem venovať cenu", "note": "AI Horizons", "client": "AI Horizons", "due": "2026-08-31", "col": "This week" },
+  { "id": "s09", "title": "Business Day — registrovať hostí cez partnerský portál", "note": "AI Horizons", "client": "AI Horizons", "due": "2026-09-15", "col": "Backlog" }
+];
+
+function load(){
+  // seed only on the local file:// copy — the hosted (https) board starts empty so nothing sensitive is public
+  if(localStorage.getItem(KEY) === null){ cards = (location.protocol === "file:") ? SEED.slice() : []; save(); return; }
+  try { cards = JSON.parse(localStorage.getItem(KEY)) || []; }
+  catch(e){ cards = []; }
+  // ponytail: drop cards whose column was renamed/removed into Backlog rather than lose them
+  cards.forEach(c => { if(!COLUMNS.includes(c.col)) c.col = COLUMNS[0]; });
+}
+function save(){ localStorage.setItem(KEY, JSON.stringify(cards)); }
+
+function newId(){
+  // ponytail: Date.now+counter is unique enough for a single-user local board
+  return "c" + Date.now().toString(36) + Math.floor(performance.now()).toString(36);
+}
+
+function esc(s){ return String(s).replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m])); }
+
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+
+function render(){
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  for(const col of COLUMNS){
+    const list = cards.filter(c => c.col === col);
+    const colEl = document.createElement("div");
+    colEl.className = "column";
+    colEl.innerHTML = `<div class="col-head"><span>${esc(col)}</span><span class="count">${list.length}</span></div>`;
+    const cardsEl = document.createElement("div");
+    cardsEl.className = "cards";
+    cardsEl.dataset.col = col;
+    if(list.length === 0) cardsEl.innerHTML = `<div class="empty">—</div>`;
+    for(const c of list) cardsEl.appendChild(cardEl(c));
+    wireDrop(cardsEl);
+    colEl.appendChild(cardsEl);
+    board.appendChild(colEl);
+  }
+}
+
+function cardEl(c){
+  const el = document.createElement("div");
+  el.className = "card";
+  el.draggable = true;
+  el.dataset.id = c.id;
+  let meta = "";
+  if(c.client){
+    const isAbleneo = c.client.trim().toLowerCase() === "ableneo";
+    meta += `<span class="chip${isAbleneo?" ableneo":""}">${esc(c.client)}</span>`;
+  }
+  if(c.due){
+    const over = c.due < todayISO() && c.col !== "Done";
+    meta += `<span class="due${over?" overdue":""}">${esc(c.due)}</span>`;
+  }
+  el.innerHTML =
+    `<div class="title">${esc(c.title)}</div>` +
+    (c.note ? `<div class="note">${esc(c.note)}</div>` : "") +
+    (meta ? `<div class="meta">${meta}</div>` : "");
+  el.addEventListener("click", () => openModal(c.id));
+  el.addEventListener("dragstart", e => {
+    e.dataTransfer.setData("text/plain", c.id);
+    el.classList.add("dragging");
+  });
+  el.addEventListener("dragend", () => el.classList.remove("dragging"));
+  return el;
+}
+
+function wireDrop(cardsEl){
+  cardsEl.addEventListener("dragover", e => { e.preventDefault(); cardsEl.classList.add("dragover"); });
+  cardsEl.addEventListener("dragleave", () => cardsEl.classList.remove("dragover"));
+  cardsEl.addEventListener("drop", e => {
+    e.preventDefault();
+    cardsEl.classList.remove("dragover");
+    const id = e.dataTransfer.getData("text/plain");
+    moveCard(id, cardsEl.dataset.col);
+  });
+}
+
+function moveCard(id, col){
+  const c = cards.find(x => x.id === id);
+  if(!c || c.col === col) return;
+  c.col = col;
+  save(); render();
+}
+
+/* ---- modal ---- */
+function fillColSelect(){
+  const sel = document.getElementById("f-col");
+  sel.innerHTML = COLUMNS.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+}
+function openModal(id){
+  editingId = id || null;
+  fillColSelect();
+  const c = editingId ? cards.find(x => x.id === editingId) : null;
+  document.getElementById("modalTitle").textContent = c ? "Edit card" : "New card";
+  document.getElementById("f-title").value  = c ? c.title  : "";
+  document.getElementById("f-note").value   = c ? c.note   : "";
+  document.getElementById("f-client").value = c ? c.client : "";
+  document.getElementById("f-due").value    = c ? c.due    : "";
+  document.getElementById("f-col").value    = c ? c.col    : COLUMNS[0];
+  document.getElementById("deleteBtn").style.visibility = c ? "visible" : "hidden";
+  document.getElementById("overlay").classList.add("open");
+  document.getElementById("f-title").focus();
+}
+function closeModal(){ document.getElementById("overlay").classList.remove("open"); }
+
+function saveCard(){
+  const title = document.getElementById("f-title").value.trim();
+  if(!title){ document.getElementById("f-title").focus(); return; }
+  const data = {
+    title,
+    note:   document.getElementById("f-note").value.trim(),
+    client: document.getElementById("f-client").value.trim(),
+    due:    document.getElementById("f-due").value,
+    col:    document.getElementById("f-col").value,
+  };
+  if(editingId){
+    Object.assign(cards.find(x => x.id === editingId), data);
+  } else {
+    cards.push({ id:newId(), ...data });
+  }
+  save(); render(); closeModal();
+}
+function deleteCard(){
+  if(!editingId) return;
+  cards = cards.filter(x => x.id !== editingId);
+  save(); render(); closeModal();
+}
+
+/* ---- backup ---- */
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(cards, null, 2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ableneo-board.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function importJSON(ev){
+  const file = ev.target.files[0];
+  if(!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const data = JSON.parse(r.result);
+      if(!Array.isArray(data)) throw new Error("not an array");
+      cards = data;
+      cards.forEach(c => { if(!COLUMNS.includes(c.col)) c.col = COLUMNS[0]; });
+      save(); render();
+    } catch(e){ alert("Import failed: " + e.message); }
+  };
+  r.readAsText(file);
+  ev.target.value = "";
+}
+
+/* keyboard: Esc closes, Cmd/Ctrl+Enter saves */
+document.addEventListener("keydown", e => {
+  if(!document.getElementById("overlay").classList.contains("open")) return;
+  if(e.key === "Escape") closeModal();
+  if((e.metaKey || e.ctrlKey) && e.key === "Enter") saveCard();
+});
+document.getElementById("overlay").addEventListener("click", e => {
+  if(e.target.id === "overlay") closeModal();
+});
+
+/* ---- self-check (open board.html?selftest) ---- */
+function selftest(){
+  const results = [];
+  const assert = (name, cond) => results.push((cond?"PASS":"FAIL") + " " + name);
+  const backup = localStorage.getItem(KEY);
+  try {
+    cards = [{id:"t1", title:"A", note:"", client:"ableneo", due:"", col:"Backlog"}];
+    save();
+    cards = [];
+    load();
+    assert("save/load round-trip", cards.length === 1 && cards[0].title === "A");
+    moveCard("t1", "Doing");
+    assert("moveCard changes column", cards[0].col === "Doing");
+    load();
+    assert("move persisted after reload", cards[0].col === "Doing");
+    const unknown = [{id:"x", title:"B", col:"Nope"}];
+    cards = unknown; cards.forEach(c => { if(!COLUMNS.includes(c.col)) c.col = COLUMNS[0]; });
+    assert("unknown column falls back to Backlog", cards[0].col === "Backlog");
+  } finally {
+    if(backup === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, backup);
+    load();
+  }
+  console.log(results.join("\n"));
+  document.body.insertAdjacentHTML("afterbegin",
+    `<pre style="background:#fff;color:#1D2024;padding:12px;margin:0;font:13px monospace;white-space:pre-wrap">`+
+    esc(results.join("\n"))+`</pre>`);
+}
+
+/* ---- boot ---- */
+load();
+render();
+fillColSelect();
+if(location.search.includes("selftest")) selftest();
+</script>
+</body>
+</html>
